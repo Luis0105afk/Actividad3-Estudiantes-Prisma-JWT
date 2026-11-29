@@ -1,0 +1,53 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Estudiantes</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <main class="contenedor">
+
+    <section id="login" class="tarjeta login">
+      <h1>Control de Estudiantes</h1>
+      <p>Inicia sesión con tu cuenta</p>
+
+      <form id="loginForm">
+        <label for="username">Usuario</label>
+        <input id="username" required autocomplete="username">
+
+        <label for="password">Contraseña</label>
+        <input id="password" type="password" required
+               autocomplete="current-password">
+
+        <button type="submit">Iniciar sesión</button>
+      </form>
+
+      <p id="loginError" class="error"></p>
+    </section>
+
+    <section id="panel" class="oculto">
+      <header class="encabezado">
+        <div>
+          <h1>Control de Estudiantes</h1>
+          <p id="bienvenida"></p>
+        </div>
+        <button id="salir" class="secundario">Cerrar sesión</button>
+      </header>
+
+      <nav id="menu"></nav>
+
+      <section class="tarjeta">
+        <h2 id="titulo">Panel principal</h2>
+        <div id="contenido"></div>
+      </section>
+    </section>
+
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

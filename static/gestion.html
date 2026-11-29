@@ -1,0 +1,1447 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Control de Estudiantes</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+
+    <style>
+
+        .oculto {
+            display: none !important;
+        }
+
+        .error {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .exito {
+            color: #15803d;
+            font-weight: bold;
+        }
+
+        .codigo-recuperacion {
+            font-size: 36px;
+            font-weight: bold;
+            letter-spacing: 8px;
+            color: #1d4ed8;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .formulario {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .formulario label {
+            display: block;
+            margin-top: 15px;
+            margin-bottom: 6px;
+            font-weight: bold;
+        }
+
+        .formulario input,
+        .formulario select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 15px;
+        }
+
+        .formulario button {
+            margin-top: 20px;
+        }
+
+        .tabla {
+            overflow-x: auto;
+        }
+
+        #olvidar,
+        #volver {
+            margin-top: 15px;
+        }
+
+        #menu {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 25px 0 20px;
+        }
+
+        .aviso {
+            padding: 15px;
+            background: #eff6ff;
+            border-left: 4px solid #2563eb;
+            border-radius: 6px;
+            margin: 15px 0;
+            line-height: 1.6;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<main class="contenedor">
+
+    <!-- =====================================
+         INICIO DE SESION
+    ====================================== -->
+
+    <section id="login" class="tarjeta login">
+
+        <h1>Control de Estudiantes</h1>
+
+        <p>Inicia sesión con tu cuenta</p>
+
+        <form id="loginForm">
+
+            <label>Usuario</label>
+
+            <input id="username"
+                   autocomplete="username"
+                   required>
+
+            <label>Contraseña</label>
+
+            <input id="password"
+                   type="password"
+                   autocomplete="current-password"
+                   required>
+
+            <button type="submit">
+                Iniciar sesión
+            </button>
+
+        </form>
+
+        <button id="olvidar" type="button">
+            ¿Olvidaste tu contraseña?
+        </button>
+
+        <p id="loginError" class="error"></p>
+
+    </section>
+
+
+    <!-- =====================================
+         RECUPERAR CONTRASEÑA
+    ====================================== -->
+
+    <section id="recuperacion"
+             class="tarjeta login oculto">
+
+        <h1>Recuperar contraseña</h1>
+
+        <p>
+            Introduce tu código personal de recuperación
+            para establecer una nueva contraseña.
+        </p>
+
+        <form id="recuperarForm">
+
+            <label>Nombre de usuario</label>
+
+            <input id="rec_usuario"
+                   autocomplete="username"
+                   required>
+
+            <label>Código de recuperación</label>
+
+            <input id="rec_codigo"
+                   inputmode="numeric"
+                   pattern="[0-9]{6}"
+                   maxlength="6"
+                   placeholder="Código de 6 dígitos"
+                   required>
+
+            <label>Nueva contraseña</label>
+
+            <input id="rec_password"
+                   type="password"
+                   minlength="8"
+                   maxlength="72"
+                   autocomplete="new-password"
+                   required>
+
+            <label>Confirmar contraseña</label>
+
+            <input id="rec_confirmar"
+                   type="password"
+                   minlength="8"
+                   maxlength="72"
+                   autocomplete="new-password"
+                   required>
+
+            <button type="submit">
+                Cambiar contraseña
+            </button>
+
+        </form>
+
+        <button id="volver" type="button">
+            Regresar al inicio
+        </button>
+
+        <p id="rec_resultado"></p>
+
+    </section>
+
+
+    <!-- =====================================
+         PANEL PRINCIPAL
+    ====================================== -->
+
+    <section id="panel" class="oculto">
+
+        <header class="encabezado">
+
+            <div>
+
+                <h1>Control de Estudiantes</h1>
+
+                <p id="bienvenida"></p>
+
+            </div>
+
+            <button id="salir" class="secundario">
+                Cerrar sesión
+            </button>
+
+        </header>
+
+        <nav id="menu"></nav>
+
+        <section class="tarjeta">
+
+            <h2 id="titulo">Panel principal</h2>
+
+            <div id="contenido"></div>
+
+        </section>
+
+    </section>
+
+</main>
+
+
+<script>
+
+let token = "";
+let usuario = null;
+
+const $ = id => document.getElementById(id);
+
+
+// ==========================================
+// CONTROL DE PANTALLAS
+// ==========================================
+
+function mostrarPantalla(pantalla) {
+
+    const pantallas = [
+        "login",
+        "recuperacion",
+        "panel"
+    ];
+
+    for (const id of pantallas) {
+
+        $(id).classList.toggle(
+            "oculto",
+            id !== pantalla
+        );
+
+    }
+
+    window.scrollTo(0, 0);
+
+}
+
+
+// ==========================================
+// PROTEGER TEXTO HTML
+// ==========================================
+
+function escapar(valor) {
+
+    return String(valor ?? "").replace(
+        /[&<>"']/g,
+        c => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[c]
+    );
+
+}
+
+
+// ==========================================
+// PETICIONES AL BACKEND
+// ==========================================
+
+async function peticion(ruta, opciones = {}) {
+
+    const respuesta = await fetch(ruta, {
+
+        ...opciones,
+
+        headers: {
+
+            ...(opciones.body
+                ? {"Content-Type": "application/json"}
+                : {}),
+
+            ...(token
+                ? {"Authorization": `Bearer ${token}`}
+                : {}),
+
+            ...opciones.headers
+
+        }
+
+    });
+
+    const texto = await respuesta.text();
+
+    let datos;
+
+    try {
+
+        datos = JSON.parse(texto);
+
+    } catch {
+
+        datos = {
+            detail: texto || "Respuesta vacía del servidor"
+        };
+
+    }
+
+    if (!respuesta.ok) {
+
+        throw new Error(
+            typeof datos.detail === "string"
+                ? datos.detail
+                : JSON.stringify(datos.detail)
+        );
+
+    }
+
+    return datos;
+
+}
+
+
+// ==========================================
+// MENSAJES
+// ==========================================
+
+function mensaje(id, texto, correcto) {
+
+    const elemento = $(id);
+
+    if (!elemento) return;
+
+    elemento.textContent = texto;
+
+    elemento.className = correcto
+        ? "exito"
+        : "error";
+
+}
+
+
+// ==========================================
+// INICIO DE SESION
+// ==========================================
+
+$("loginForm").addEventListener(
+    "submit",
+    async evento => {
+
+        evento.preventDefault();
+
+        $("loginError").textContent = "";
+
+        const formulario = new URLSearchParams();
+
+        formulario.append(
+            "username",
+            $("username").value.trim()
+        );
+
+        formulario.append(
+            "password",
+            $("password").value
+        );
+
+        try {
+
+            const respuesta = await fetch("/login", {
+
+                method: "POST",
+                body: formulario
+
+            });
+
+            const datos = await respuesta.json();
+
+            if (!respuesta.ok) {
+
+                throw new Error(
+                    datos.detail ||
+                    "No se pudo iniciar sesión."
+                );
+
+            }
+
+            token = datos.access_token;
+
+            usuario = await peticion("/me");
+
+            $("password").value = "";
+
+            $("bienvenida").textContent =
+                `${usuario.username} | Rol: ${usuario.rol}`;
+
+            construirMenu();
+
+            mostrarPantalla("panel");
+
+            await mostrar("inicio");
+
+        } catch (error) {
+
+            token = "";
+            usuario = null;
+
+            mostrarPantalla("login");
+
+            mensaje(
+                "loginError",
+                error.message,
+                false
+            );
+
+        }
+
+    }
+);
+
+
+// ==========================================
+// CERRAR SESION
+// ==========================================
+
+$("salir").addEventListener("click", () => {
+
+    token = "";
+    usuario = null;
+
+    $("loginForm").reset();
+
+    $("recuperarForm").reset();
+
+    $("loginError").textContent = "";
+
+    $("rec_resultado").textContent = "";
+
+    $("contenido").replaceChildren();
+
+    $("menu").replaceChildren();
+
+    mostrarPantalla("login");
+
+});
+
+
+// ==========================================
+// ABRIR RECUPERACION
+// ==========================================
+
+$("olvidar").addEventListener("click", () => {
+
+    $("recuperarForm").reset();
+
+    $("rec_usuario").value =
+        $("username").value;
+
+    $("rec_resultado").textContent = "";
+
+    mostrarPantalla("recuperacion");
+
+});
+
+
+// ==========================================
+// REGRESAR AL INICIO
+// ==========================================
+
+$("volver").addEventListener("click", () => {
+
+    $("recuperarForm").reset();
+
+    $("rec_resultado").textContent = "";
+
+    $("loginError").textContent = "";
+
+    mostrarPantalla("login");
+
+});
+
+
+// ==========================================
+// CAMBIAR CONTRASEÑA
+// ==========================================
+
+$("recuperarForm").addEventListener(
+    "submit",
+    async evento => {
+
+        evento.preventDefault();
+
+        if (
+            $("rec_password").value !==
+            $("rec_confirmar").value
+        ) {
+
+            mensaje(
+                "rec_resultado",
+                "Las contraseñas no coinciden.",
+                false
+            );
+
+            return;
+
+        }
+
+        if ($("rec_password").value.length < 8) {
+
+            mensaje(
+                "rec_resultado",
+                "La contraseña debe tener al menos 8 caracteres.",
+                false
+            );
+
+            return;
+
+        }
+
+        try {
+
+            const datos = await peticion(
+                "/recuperacion/restablecer",
+                {
+
+                    method: "POST",
+
+                    body: JSON.stringify({
+
+                        username:
+                            $("rec_usuario").value.trim(),
+
+                        codigo:
+                            $("rec_codigo").value.trim(),
+
+                        nueva_password:
+                            $("rec_password").value
+
+                    })
+
+                }
+            );
+
+            $("username").value =
+                $("rec_usuario").value.trim();
+
+            $("recuperarForm").reset();
+
+            mostrarPantalla("login");
+
+            mensaje(
+                "loginError",
+                datos.mensaje ||
+                "Contraseña actualizada correctamente.",
+                true
+            );
+
+        } catch (error) {
+
+            mensaje(
+                "rec_resultado",
+                error.message,
+                false
+            );
+
+        }
+
+    }
+);
+
+
+// ==========================================
+// MENU ADMINISTRADOR
+// ==========================================
+
+const opcionesAdmin = [
+
+    ["inicio", "Inicio"],
+
+    ["estudiantes", "Estudiantes"],
+
+    ["cursos", "Cursos"],
+
+    ["promedios", "Promedios"],
+
+    ["boletas", "Boletas"],
+
+    ["reprobados", "Reprobados"],
+
+    ["registro", "Registrar datos"],
+
+    ["recuperacion-codigo", "Código de recuperación"]
+
+];
+
+
+// ==========================================
+// MENU ESTUDIANTE
+// ==========================================
+
+const opcionesEstudiante = [
+
+    ["inicio", "Inicio"],
+
+    ["perfil", "Mis datos"],
+
+    ["mis-cursos", "Mis cursos"],
+
+    ["mi-promedio", "Mi promedio"],
+
+    ["mi-boleta", "Mi boleta"],
+
+    ["recuperacion-codigo", "Código de recuperación"]
+
+];
+
+
+// ==========================================
+// CONSTRUIR MENU
+// ==========================================
+
+function construirMenu() {
+
+    const opciones =
+        usuario.rol === "administrador"
+            ? opcionesAdmin
+            : opcionesEstudiante;
+
+    $("menu").replaceChildren();
+
+    for (const [clave, nombre] of opciones) {
+
+        const boton =
+            document.createElement("button");
+
+        boton.type = "button";
+
+        boton.textContent = nombre;
+
+        boton.addEventListener(
+            "click",
+            () => mostrar(clave)
+        );
+
+        $("menu").appendChild(boton);
+
+    }
+
+}
+
+
+// ==========================================
+// GENERAR TABLAS
+// ==========================================
+
+function tabla(datos) {
+
+    if (!Array.isArray(datos)) {
+
+        datos = datos ? [datos] : [];
+
+    }
+
+    if (!datos.length) {
+
+        return "<p>No hay registros para mostrar.</p>";
+
+    }
+
+    const columnas = Object.keys(datos[0]);
+
+    return `
+
+        <div class="tabla">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+
+                        ${columnas.map(c =>
+                            `<th>${escapar(
+                                c.replace(/_/g, " ")
+                            )}</th>`
+                        ).join("")}
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    ${datos.map(fila => `
+
+                        <tr>
+
+                            ${columnas.map(c =>
+                                `<td>${escapar(fila[c])}</td>`
+                            ).join("")}
+
+                        </tr>
+
+                    `).join("")}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    `;
+
+}
+
+
+// ==========================================
+// MOSTRAR SECCIONES
+// ==========================================
+
+let vistaActual = 0;
+
+async function mostrar(seccion) {
+
+    const vista = ++vistaActual;
+
+    $("contenido").innerHTML =
+        "<p>Cargando...</p>";
+
+    try {
+
+        if (seccion === "inicio") {
+
+            $("titulo").textContent = "Bienvenido";
+
+            if (usuario.rol === "administrador") {
+
+                $("contenido").innerHTML = `
+
+                    <p>
+                        Bienvenido al panel de administración.
+                    </p>
+
+                    <p>
+                        Desde aquí puedes consultar estudiantes,
+                        administrar clases, registrar inscripciones
+                        y asignar calificaciones.
+                    </p>
+
+                `;
+
+            } else {
+
+                $("contenido").innerHTML = `
+
+                    <p>
+                        Bienvenido al portal de estudiantes.
+                    </p>
+
+                    <p>
+                        Consulta tus datos, cursos,
+                        promedios y boletas de calificaciones.
+                    </p>
+
+                `;
+
+            }
+
+            return;
+
+        }
+
+        if (seccion === "registro") {
+
+            $("titulo").textContent =
+                "Registrar información";
+
+            await mostrarFormularios(vista);
+
+            return;
+
+        }
+
+        if (seccion === "recuperacion-codigo") {
+
+            mostrarSeguridad();
+
+            return;
+
+        }
+
+        const rutas = {
+
+            estudiantes: [
+                "/estudiantes",
+                "Estudiantes"
+            ],
+
+            cursos: [
+                "/cursos",
+                "Cursos"
+            ],
+
+            promedios: [
+                "/promedios",
+                "Promedios"
+            ],
+
+            boletas: [
+                "/boletas",
+                "Boletas"
+            ],
+
+            reprobados: [
+                "/reprobados",
+                "Reprobados"
+            ],
+
+            perfil: [
+                `/estudiantes/${usuario.estudiante_id}`,
+                "Mis datos"
+            ],
+
+            "mis-cursos": [
+                "/mis-cursos",
+                "Mis cursos"
+            ],
+
+            "mi-promedio": [
+                `/promedios/${usuario.estudiante_id}`,
+                "Mi promedio"
+            ],
+
+            "mi-boleta": [
+                `/boletas/${usuario.estudiante_id}`,
+                "Mi boleta"
+            ]
+
+        };
+
+        const [ruta, titulo] = rutas[seccion];
+
+        $("titulo").textContent = titulo;
+
+        const datos = await peticion(ruta);
+
+        if (vista !== vistaActual || !usuario) return;
+
+        $("contenido").innerHTML = tabla(datos);
+
+    } catch (error) {
+
+        if (vista !== vistaActual || !usuario) return;
+
+        $("contenido").innerHTML = "";
+
+        const aviso = document.createElement("p");
+
+        aviso.className = "error";
+
+        aviso.textContent = `Error: ${error.message}`;
+
+        $("contenido").appendChild(aviso);
+
+    }
+
+}
+
+
+// ==========================================
+// CODIGO PERSONAL DE RECUPERACION
+// ==========================================
+
+function mostrarSeguridad() {
+
+    $("titulo").textContent =
+        "Código de recuperación";
+
+    $("contenido").innerHTML = `
+
+        <div class="formulario">
+
+            <h3>Recuperación de contraseña</h3>
+
+            <div class="aviso">
+
+                Genera un código personal de seis dígitos
+                y guárdalo en un lugar seguro.
+
+                Si olvidas tu contraseña, podrás utilizarlo
+                para establecer una nueva.
+
+            </div>
+
+            <p>
+                El código solo se puede utilizar una vez.
+                Si generas otro, el anterior dejará de funcionar.
+            </p>
+
+            <button id="generarCodigo" type="button">
+                Generar código de recuperación
+            </button>
+
+            <div id="codigoGenerado"
+                 class="codigo-recuperacion">
+            </div>
+
+            <p id="seguridadResultado"></p>
+
+        </div>
+
+    `;
+
+    $("generarCodigo").addEventListener(
+        "click",
+        async () => {
+
+            const boton = $("generarCodigo");
+
+            const vista = vistaActual;
+
+            boton.disabled = true;
+
+            $("codigoGenerado").textContent = "";
+
+            try {
+
+                const datos = await peticion(
+                    "/recuperacion/generar",
+                    {method: "POST"}
+                );
+
+                if (
+                    vista !== vistaActual ||
+                    !$("codigoGenerado") ||
+                    !usuario
+                ) return;
+
+                $("codigoGenerado").textContent =
+                    datos.codigo;
+
+                mensaje(
+                    "seguridadResultado",
+                    "Guarda este código. Lo necesitarás si olvidas tu contraseña.",
+                    true
+                );
+
+            } catch (error) {
+
+                if (vista !== vistaActual) return;
+
+                mensaje(
+                    "seguridadResultado",
+                    error.message,
+                    false
+                );
+
+            } finally {
+
+                boton.disabled = false;
+
+            }
+
+        }
+    );
+
+}
+
+
+// ==========================================
+// LISTAS DESPLEGABLES
+// ==========================================
+
+function opciones(datos) {
+
+    return datos.map(d => `
+
+        <option value="${Number(d.id)}">
+
+            ${escapar(d.nombre)}
+
+        </option>
+
+    `).join("");
+
+}
+
+
+// ==========================================
+// FORMULARIOS DEL ADMINISTRADOR
+// ==========================================
+
+async function mostrarFormularios(
+    vista = vistaActual,
+    tipoInicial = "estudiantes"
+) {
+
+    const [estudiantes, cursos, inscripciones] =
+        await Promise.all([
+
+            peticion("/estudiantes"),
+
+            peticion("/cursos"),
+
+            peticion("/inscripciones")
+
+        ]);
+
+    if (vista !== vistaActual || !usuario) return;
+
+    $("contenido").innerHTML = `
+
+        <div class="formulario">
+
+            <label>¿Qué deseas registrar?</label>
+
+            <select id="tipoRegistro">
+
+                <option value="estudiantes">
+                    Nuevo estudiante
+                </option>
+
+                <option value="cursos">
+                    Nueva clase
+                </option>
+
+                <option value="inscripciones">
+                    Inscribir alumno en clase
+                </option>
+
+                <option value="calificaciones">
+                    Asignar o modificar calificación
+                </option>
+
+            </select>
+
+            <form id="registroForm">
+
+                <div id="campos"></div>
+
+                <button type="submit" id="guardarRegistro">
+                    Guardar registro
+                </button>
+
+            </form>
+
+            <p id="resultado"></p>
+
+        </div>
+
+    `;
+
+
+    const campos = {
+
+        estudiantes: `
+
+            <h3>Registrar nuevo estudiante</h3>
+
+            <label>Nombre completo</label>
+
+            <input name="nombre"
+                   placeholder="Nombre del estudiante"
+                   required>
+
+            <label>Correo electrónico</label>
+
+            <input name="email"
+                   type="email"
+                   placeholder="correo@ejemplo.com"
+                   required>
+
+            <label>Fecha de nacimiento</label>
+
+            <input name="fecha_nac"
+                   type="date">
+
+        `,
+
+        cursos: `
+
+            <h3>Registrar nueva clase</h3>
+
+            <label>Nombre de la clase</label>
+
+            <input name="nombre"
+                   placeholder="Ej. Redes Digitales"
+                   required>
+
+            <label>Créditos</label>
+
+            <input name="creditos"
+                   type="number"
+                   min="1"
+                   max="30"
+                   value="3"
+                   required>
+
+        `,
+
+        inscripciones: `
+
+            <h3>Inscribir estudiante en una clase</h3>
+
+            <label>Selecciona el estudiante</label>
+
+            <select name="estudiante_id" required>
+
+                <option value="">
+                    Seleccionar estudiante
+                </option>
+
+                ${opciones(estudiantes)}
+
+            </select>
+
+            <label>Selecciona la clase</label>
+
+            <select name="curso_id" required>
+
+                <option value="">
+                    Seleccionar clase
+                </option>
+
+                ${opciones(cursos)}
+
+            </select>
+
+        `,
+
+        calificaciones: `
+
+            <h3>Asignar o modificar calificación</h3>
+
+            <label>Selecciona el estudiante</label>
+
+            <select id="alumnoCalificacion" required>
+
+                <option value="">
+                    Seleccionar estudiante
+                </option>
+
+                ${opciones(estudiantes)}
+
+            </select>
+
+            <label>Selecciona la clase</label>
+
+            <select id="claseCalificacion"
+                    name="inscripcion_id"
+                    required>
+
+                <option value="">
+                    Selecciona primero un estudiante
+                </option>
+
+            </select>
+
+            <label>Parcial</label>
+
+            <input name="parcial"
+                   type="number"
+                   min="1"
+                   max="10"
+                   value="1"
+                   required>
+
+            <label>Calificación (0 a 10)</label>
+
+            <input name="calificacion"
+                   type="number"
+                   min="0"
+                   max="10"
+                   step="0.01"
+                   placeholder="Ej. 9.5"
+                   required>
+
+            <div class="aviso">
+
+                Si el estudiante ya tiene una calificación
+                registrada en ese parcial, se actualizará
+                con la nueva calificación.
+
+            </div>
+
+        `
+
+    };
+
+
+    // ======================================
+    // CAMBIAR FORMULARIO
+    // ======================================
+
+    function actualizarCampos() {
+
+        const tipo = $("tipoRegistro").value;
+
+        $("campos").innerHTML = campos[tipo];
+
+        $("resultado").textContent = "";
+
+        const nombresBoton = {
+
+            estudiantes: "Registrar estudiante",
+
+            cursos: "Crear clase",
+
+            inscripciones: "Inscribir estudiante",
+
+            calificaciones: "Guardar calificación"
+
+        };
+
+        $("guardarRegistro").textContent =
+            nombresBoton[tipo];
+
+        if (tipo === "calificaciones") {
+
+            $("alumnoCalificacion").addEventListener(
+                "change",
+                () => {
+
+                    const estudianteId = Number(
+                        $("alumnoCalificacion").value
+                    );
+
+                    const clases = inscripciones.filter(
+                        i => Number(i.estudiante_id) === estudianteId
+                    );
+
+                    $("claseCalificacion").innerHTML = `
+
+                        <option value="">
+
+                            ${clases.length
+                                ? "Seleccionar clase"
+                                : "Sin clases inscritas"}
+
+                        </option>
+
+                        ${clases.map(i => `
+
+                            <option value="${Number(i.id)}">
+
+                                ${escapar(i.curso)}
+
+                            </option>
+
+                        `).join("")}
+
+                    `;
+
+                }
+            );
+
+        }
+
+    }
+
+
+    $("tipoRegistro").addEventListener(
+        "change",
+        actualizarCampos
+    );
+
+    $("tipoRegistro").value = tipoInicial;
+
+    actualizarCampos();
+
+
+    // ======================================
+    // GUARDAR REGISTRO
+    // ======================================
+
+    $("registroForm").addEventListener(
+        "submit",
+        async evento => {
+
+            evento.preventDefault();
+
+            const tipo = $("tipoRegistro").value;
+
+            const boton = $("guardarRegistro");
+
+            const formulario = new FormData(
+                $("registroForm")
+            );
+
+            const datos = Object.fromEntries(
+                formulario.entries()
+            );
+
+            for (const campo of [
+
+                "creditos",
+
+                "estudiante_id",
+
+                "curso_id",
+
+                "inscripcion_id",
+
+                "parcial",
+
+                "calificacion"
+
+            ]) {
+
+                if (datos[campo] !== undefined) {
+
+                    datos[campo] = Number(datos[campo]);
+
+                }
+
+            }
+
+            if (datos.fecha_nac === "") {
+
+                datos.fecha_nac = null;
+
+            }
+
+            if (
+                tipo === "calificaciones" &&
+                (
+                    datos.calificacion < 0 ||
+                    datos.calificacion > 10
+                )
+            ) {
+
+                mensaje(
+                    "resultado",
+                    "La calificación debe estar entre 0 y 10.",
+                    false
+                );
+
+                return;
+
+            }
+
+            boton.disabled = true;
+
+            try {
+
+                await peticion(
+                    `/${tipo}`,
+                    {
+
+                        method:
+                            tipo === "calificaciones"
+                                ? "PUT"
+                                : "POST",
+
+                        body: JSON.stringify(datos)
+
+                    }
+                );
+
+                if (vista !== vistaActual || !usuario) return;
+
+                const mensajes = {
+
+                    estudiantes:
+                        "Estudiante registrado correctamente.",
+
+                    cursos:
+                        "Clase creada correctamente.",
+
+                    inscripciones:
+                        "Estudiante inscrito correctamente.",
+
+                    calificaciones:
+                        "Calificación guardada correctamente."
+
+                };
+
+                await mostrarFormularios(vista, tipo);
+
+                if (vista !== vistaActual || !usuario) return;
+
+                mensaje(
+                    "resultado",
+                    mensajes[tipo],
+                    true
+                );
+
+            } catch (error) {
+
+                if (vista !== vistaActual) return;
+
+                mensaje(
+                    "resultado",
+                    error.message,
+                    false
+                );
+
+            } finally {
+
+                boton.disabled = false;
+
+            }
+
+        }
+    );
+
+}
+
+
+// ==========================================
+// PANTALLA INICIAL
+// ==========================================
+
+mostrarPantalla("login");
+
+</script>
+
+</body>
+
+</html>
